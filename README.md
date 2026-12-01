@@ -13,9 +13,9 @@ This is a separate GitHub repository from the backtesting website. It does not p
 
 ## Strategy
 
-- BTCUSDT and ETHUSDT spot alerts use closed 5-minute candles and an EMA of the last closes (period 25).
-- LONG when open < final EMA25 < close. SHORT when close < final EMA25 < open. A wick or an exact touch alone does not trigger.
-- The candle body crossing the EMA triggers the alert. The most recent confirmed swing low (LONG) or high (SHORT) supplies an optional stop and 5R target when it is on the correct side of the reference close.
+- Binance BTCUSDT and ETHUSDT spot 5m candles; 12/26/9 EMA MACD, histogram `2*(DIF-DEA)`.
+- LONG when DIF and DEA are both >0 and histogram slope flips from decreasing to increasing (`hist[i-1]<hist[i-2] && hist[i]>hist[i-1]`). SHORT symmetric when DIF and DEA are both <0.
+- The MACD conditions trigger the alert. The most recent confirmed swing low (LONG) or high (SHORT) supplies an optional stop and 5R target when it is on the correct side of the reference close.
 - Message includes signal candle close as **reference**, not a guaranteed next-bar entry, and an indicative 5R target when a valid stop exists. This scanner does not track open positions.
 
 ## Reliability limitations

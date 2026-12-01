@@ -25,19 +25,12 @@ const STATE_FILE=SWING_ZONE?`state/${SYMBOL}-${MARKET}-3m-swing-zone.json`
 const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:4});
 const tw=ms=>new Date(ms).toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false});
 function ema(values,n){let prev=values[0],a=2/(n+1);return values.map((v,i)=>prev=i?a*v+(1-a)*prev:v);}
-export function enrich(candles) {
-  const closes=candles.map(c=>c.close);
-  const ema25=ema(closes,25);
-  const fast=ema(closes,12), slow=ema(closes,26);
-  const dif=fast.map((value,i)=>value-slow[i]);
-  const dea=ema(dif,9);
-  return candles.map((bar,i)=>({...bar,ema25:ema25[i],dif:dif[i],dea:dea[i],hist:2*(dif[i]-dea[i])}));
-}
+export function enrich(candles){const a=ema(candles.map(x=>x.close),12),b=ema(candles.map(x=>x.close),26);const dif=a.map((x,i)=>x-b[i]),dea=ema(dif,9);return candles.map((c,i)=>({...c,dif:dif[i],dea:dea[i],hist:2*(dif[i]-dea[i])}));}
 export function detectSignalAt(c,i){
   if(i<50)return null;
-  const v=c[i];
-  const long=v.open<v.ema25 && v.close>v.ema25;
-  const short=v.open>v.ema25 && v.close<v.ema25;
+  const v=c[i],prev=c[i-1],before=c[i-2];
+  const long=v.dif>0&&v.dea>0&&prev.hist<before.hist&&v.hist>prev.hist;
+  const short=v.dif<0&&v.dea<0&&prev.hist>before.hist&&v.hist<prev.hist;
   if(!long&&!short)return null;
   let pivot=null;
   for(let p=i-2;p>=2;p--){const x=c[p];
@@ -45,7 +38,7 @@ export function detectSignalAt(c,i){
     if(short&&x.high>c[p-1].high&&x.high>c[p-2].high&&x.high>c[p+1].high&&x.high>c[p+2].high){pivot=x;break;}
   }
   const reference=v.close;
-  const signal={side:long?'LONG':'SHORT',time:v.time,closeTime:v.closeTime,reference,open:v.open,ema25:v.ema25,rr:RR};
+  const signal={side:long?'LONG':'SHORT',time:v.time,closeTime:v.closeTime,reference,dif:v.dif,dea:v.dea,hist:v.hist,prevHist:prev.hist,rr:RR};
   if(!pivot)return signal;
   const stop=long?pivot.low:pivot.high;
   const direction=long?1:-1;
@@ -184,19 +177,19 @@ async function sendTelegram(message){
   const payload=await res.json();if(!res.ok||!payload.ok)throw Error('Telegram sendMessage failed: '+JSON.stringify(payload).slice(0,220));
 }
 export function formatMessage(s,now=Date.now()){return [
-  `${s.side==='LONG'?`🟢 ${ASSET} 實體上穿 EMA25`:`🔴 ${ASSET} 實體下穿 EMA25`} | ${SYMBOL} 5m`,
+  `${s.side==='LONG'?`🟢 ${ASSET} 做多訊號`:`🔴 ${ASSET} 做空訊號`} | ${SYMBOL} 5m`,
   ...(now-(s.closeTime+1)>INTERVAL_MS?['⏳ 補發歷史訊號，非即時進場提示']:[]),
   `K 線收盤（台灣）：${tw(s.closeTime+1)}`,
-  `開盤價：${fmt(s.open)} USDT`,
-  `EMA25：${fmt(s.ema25)} USDT`,
   `參考收盤價：${fmt(s.reference)} USDT`,
   ...(Number.isFinite(s.stop)?[
     `波段止損：${fmt(s.stop)} USDT`,
     `參考 ${s.rr}R 目標：${fmt(s.target)} USDT`,
     `波段轉折時間：${tw(s.pivotTime)}`
   ]:['波段止損／5R 目標：無有效參考點位']),
+  `DIF ${fmt(s.dif)} | DEA ${fmt(s.dea)}`,
+  `MACD 柱體：${fmt(s.prevHist)} → ${fmt(s.hist)}`,
   '',
-  '5 分鐘 K 線已收盤。'
+  '⚠️ 收盤確認訊號，非成交通知。回測規則是下一根 K 棒開盤進場；實際進場後須依成交價重新計算風險與止盈。'
 ].join('\n');}
 function readState(){try{const x=JSON.parse(readFileSync(STATE_FILE,'utf8'));if(x.key===STATE_KEY&&Number.isFinite(x.lastCheckedTime))return x;}catch(e){if(e.code!=='ENOENT')throw e;}return null;}
 function saveState(time,pendingSwingZones){if(DRY_RUN)return;mkdirSync('state',{recursive:true});writeFileSync(STATE_FILE,JSON.stringify({version:1,key:STATE_KEY,lastCheckedTime:time,...(SWING_ZONE?{pendingSwingZones}:{}),updatedAt:new Date().toISOString()},null,2)+'\n');}
