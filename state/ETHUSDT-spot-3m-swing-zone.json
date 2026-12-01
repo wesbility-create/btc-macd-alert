@@ -1,7 +1,15 @@
 {
   "version": 1,
   "key": "ETHUSDT:spot:3m:swing-zone",
-  "lastCheckedTime": 1796143500000,
-  "pendingSwingZones": [],
-  "updatedAt": "2026-12-01T16:48:22.529Z"
+  "lastCheckedTime": 1796143680000,
+  "pendingSwingZones": [
+    {
+      "side": "NEAR_LOW",
+      "start": 1726,
+      "end": 1684.84,
+      "threshold": 1693.072,
+      "closeTime": 1796143859999
+    }
+  ],
+  "updatedAt": "2026-12-01T16:51:19.866Z"
 }
