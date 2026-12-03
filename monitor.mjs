@@ -191,6 +191,28 @@ export function formatMessage(s,now=Date.now()){return [
   '',
   '⚠️ 收盤確認訊號，非成交通知。回測規則是下一根 K 棒開盤進場；實際進場後須依成交價重新計算風險與止盈。'
 ].join('\n');}
+export function detectLineCross(c,i){
+  const side=Math.sign(c[i].dif-c[i].dea);
+  if(!side)return null;
+  for(let j=i-1;j>=0;j--){
+    const previous=Math.sign(c[j].dif-c[j].dea);
+    if(previous===0)continue;
+    if(previous===side)return null;
+    return side>0?'黃金交叉（DIF 上穿 DEA）':'死亡交叉（DIF 下穿 DEA）';
+  }
+  return null;
+}
+
+function formatLineCross(bar,cross,now){
+  return [
+    `${SYMBOL} 5m MACD ${cross}`,
+    ...(now-(bar.closeTime+1)>INTERVAL_MS?['⏳ 補發歷史訊號']:[]),
+    `K 線收盤（台灣）：${tw(bar.closeTime+1)}`,
+    `收盤價：${fmt(bar.close)} USDT`,
+    `DIF ${fmt(bar.dif)} | DEA ${fmt(bar.dea)}`
+  ].join('\n');
+}
+
 function readState(){try{const x=JSON.parse(readFileSync(STATE_FILE,'utf8'));if(x.key===STATE_KEY&&Number.isFinite(x.lastCheckedTime))return x;}catch(e){if(e.code!=='ENOENT')throw e;}return null;}
 function saveState(time,pendingSwingZones){if(DRY_RUN)return;mkdirSync('state',{recursive:true});writeFileSync(STATE_FILE,JSON.stringify({version:1,key:STATE_KEY,lastCheckedTime:time,...(SWING_ZONE?{pendingSwingZones}:{}),updatedAt:new Date().toISOString()},null,2)+'\n');}
 export async function main(){
@@ -219,8 +241,18 @@ export async function main(){
         console.log(`Sent ${swingEvent.side} for ${tw(c[i].closeTime+1)}`);
       }
       pendingSwingZones=waiting;
+    }else if(!THREE_MINUTE){
+      const messages=[];
+      if(event)messages.push(formatMessage(event,now));
+      const cross=detectLineCross(c,i);
+      if(cross)messages.push(formatLineCross(c[i],cross,now));
+      if(messages.length){
+        await sendTelegram(messages.join('\n\n'));
+        count+=messages.length;
+        console.log(`Sent ${[event?.side,cross].filter(Boolean).join(' + ')} for ${tw(c[i].closeTime+1)}`);
+      }
     }else if(event){
-      await sendTelegram(ZERO_CROSS?formatZeroMessage(c,i,event,now):formatMessage(event,now));
+      await sendTelegram(formatZeroMessage(c,i,event,now));
       count++;
       console.log(`Sent ${ZERO_CROSS?event:event.side} for ${tw(c[i].closeTime+1)}`);
     }
